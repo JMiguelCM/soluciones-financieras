@@ -166,6 +166,27 @@
       </div>
       <div id="totales-contenido"><p class="sub">Cargando…</p></div>
 
+      <section class="tarjeta-tabla respaldo" id="reporte-pagos">
+        <h3>Pagos y renovaciones</h3>
+        <p class="sub">Descarga en Excel lo que se cobró y lo que se renovó en el día o entre dos fechas.</p>
+        <div class="fila-2 reporte-fechas">
+          <div class="campo">
+            <label for="reporte-desde">Desde</label>
+            <input id="reporte-desde" type="date">
+          </div>
+          <div class="campo">
+            <label for="reporte-hasta">Hasta</label>
+            <input id="reporte-hasta" type="date">
+          </div>
+        </div>
+        <div class="respaldo-botones">
+          <button class="btn btn-primario" type="button" id="btn-reporte-pagos">
+            <svg class="ic"><use href="#i-download"/></svg> Descargar en Excel
+          </button>
+        </div>
+        <p class="sub" id="reporte-estado"></p>
+      </section>
+
       <section class="tarjeta-tabla respaldo" id="respaldo">
         <h3>Copia de seguridad</h3>
         <p class="sub">Descarga todos los datos: usuarios, clientes, contratos, pagos, visitas e intereses de mora. Guárdala en tu correo o en Drive de vez en cuando. Si algún día la base se llena o quieres cambiarla, la copia <strong>para restaurar</strong> se carga en una base nueva y vacía.</p>

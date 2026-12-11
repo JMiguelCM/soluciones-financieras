@@ -148,6 +148,31 @@ app.get('/api/planilla', ruta(async (req, res) => {
   res.json(calcularPlanilla(contratos, pagos, fecha, String(req.query.ruta ?? ''), visitas));
 }));
 
+// ---------- reporte de pagos y renovaciones (para descargar en Excel) ----------
+app.get('/api/reporte-pagos', ruta(async (req, res) => {
+  const esFecha = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''));
+  const desde = esFecha(req.query.desde) ? String(req.query.desde) : hoyLocal();
+  const hasta = esFecha(req.query.hasta) ? String(req.query.hasta) : desde;
+  if (hasta < desde) return res.status(400).json({ error: 'La fecha "hasta" no puede ser antes de "desde".' });
+  const [pagos, renovaciones] = await Promise.all([
+    db.todas(`
+      SELECT p.id, p.fecha, p.creado, p.abono, p.int_mora, p.contrato_id, k.forma_pago,
+        c.nombre AS cliente_nombre, c.ruta, u.nombre AS creado_por_nombre
+      FROM pagos p JOIN contratos k ON k.id = p.contrato_id JOIN clientes c ON c.id = k.cliente_id
+        LEFT JOIN usuarios u ON u.id = p.creado_por
+      WHERE p.anulado = 0 AND p.fecha BETWEEN ? AND ?
+      ORDER BY p.fecha, p.creado, p.id`, [desde, hasta]),
+    db.todas(`
+      SELECT k.id, k.refinancia_id, k.fecha_inicio, k.forma_pago, k.prestamo, k.credito, k.num_cuotas, k.valor_cuota, k.adicional,
+        v.saldo_trasladado, v.mora_trasladada, c.nombre AS cliente_nombre, c.ruta, u.nombre AS creado_por_nombre
+      FROM contratos k JOIN contratos v ON v.id = k.refinancia_id JOIN clientes c ON c.id = k.cliente_id
+        LEFT JOIN usuarios u ON u.id = k.creado_por
+      WHERE k.fecha_inicio BETWEEN ? AND ?
+      ORDER BY k.fecha_inicio, k.id`, [desde, hasta]),
+  ]);
+  res.json({ desde, hasta, pagos, renovaciones });
+}));
+
 // ---------- contratos ----------
 async function contratoCompleto(id) {
   const [k, pagos, visitas, moras] = await Promise.all([

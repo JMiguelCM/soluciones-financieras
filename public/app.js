@@ -1867,6 +1867,95 @@ $('#btn-excel-planilla').addEventListener('click', async () => {
   }
 });
 
+// ================= reporte de pagos y renovaciones =================
+function prepararReporte() {
+  const hoy = hoyLocal();
+  if (!$('#reporte-desde').value) $('#reporte-desde').value = hoy;
+  if (!$('#reporte-hasta').value) $('#reporte-hasta').value = hoy;
+}
+prepararReporte();
+
+$('#btn-reporte-pagos').addEventListener('click', async () => {
+  const btn = $('#btn-reporte-pagos');
+  const desde = $('#reporte-desde').value || hoyLocal();
+  const hasta = $('#reporte-hasta').value || desde;
+  if (hasta < desde) { aviso('La fecha "hasta" no puede ser antes de "desde"'); return; }
+  btn.disabled = true;
+  $('#reporte-estado').textContent = 'Preparando el Excel…';
+  try {
+    const r = await api('GET', `/api/reporte-pagos?desde=${desde}&hasta=${hasta}`);
+    const { crearLibro, descargar } = await import('./excel.js');
+    const periodo = desde === hasta ? fechaLarga(desde) : `${fechaLarga(desde)} al ${fechaLarga(hasta)}`;
+    const suma = (filas, i) => filas.reduce((s, d) => s + (Number(d[i]) || 0), 0);
+
+    const filasPagos = r.pagos.map((p) => [
+      p.fecha,
+      String(p.creado ?? '').slice(11, 16),
+      p.ruta ?? '',
+      String(p.cliente_nombre ?? '').toUpperCase(),
+      idCorto(p.contrato_id),
+      FORMAS_PAGO[p.forma_pago] ?? p.forma_pago,
+      p.abono,
+      p.int_mora || 0,
+      p.abono + (p.int_mora || 0),
+      capital(p.creado_por_nombre ?? ''),
+    ]);
+    const filasRenov = r.renovaciones.map((k) => [
+      k.fecha_inicio,
+      k.ruta ?? '',
+      String(k.cliente_nombre ?? '').toUpperCase(),
+      idCorto(k.refinancia_id),
+      idCorto(k.id),
+      k.saldo_trasladado || 0,
+      k.mora_trasladada || 0,
+      k.adicional || 0,
+      k.prestamo,
+      k.credito,
+      k.num_cuotas,
+      k.valor_cuota,
+      FORMAS_PAGO[k.forma_pago] ?? k.forma_pago,
+      capital(k.creado_por_nombre ?? ''),
+    ]);
+
+    const blob = crearLibro([
+      {
+        hoja: 'Pagos',
+        titulo: [`Pagos · ${periodo}`, `${filasPagos.length} pagos · Recaudado ${pesos(suma(filasPagos, 8))}`],
+        columnas: [
+          { titulo: 'Fecha', ancho: 11 }, { titulo: 'Hora', ancho: 7 }, { titulo: 'Ruta', ancho: 7 },
+          { titulo: 'Cliente', ancho: 32 }, { titulo: 'Contrato', ancho: 9 }, { titulo: 'Forma de pago', ancho: 13 },
+          { titulo: 'Abono', ancho: 13, pesos: true }, { titulo: 'Int. mora', ancho: 12, pesos: true },
+          { titulo: 'Total', ancho: 13, pesos: true }, { titulo: 'Registrado por', ancho: 16 },
+        ],
+        filas: filasPagos,
+        total: ['', '', '', `TOTAL (${filasPagos.length} pagos)`, '', '', suma(filasPagos, 6), suma(filasPagos, 7), suma(filasPagos, 8), ''],
+      },
+      {
+        hoja: 'Renovaciones',
+        titulo: [`Renovaciones · ${periodo}`, `${filasRenov.length} renovaciones · Dinero adicional entregado ${pesos(suma(filasRenov, 7))}`],
+        columnas: [
+          { titulo: 'Fecha', ancho: 11 }, { titulo: 'Ruta', ancho: 7 }, { titulo: 'Cliente', ancho: 32 },
+          { titulo: 'Contrato viejo', ancho: 14 }, { titulo: 'Contrato nuevo', ancho: 15 },
+          { titulo: 'Saldo trasladado', ancho: 16, pesos: true }, { titulo: 'Mora trasladada', ancho: 15, pesos: true },
+          { titulo: 'Dinero adicional', ancho: 16, pesos: true }, { titulo: 'Capital nuevo', ancho: 14, pesos: true },
+          { titulo: 'Crédito nuevo', ancho: 14, pesos: true }, { titulo: 'Cuotas', ancho: 8 },
+          { titulo: 'Valor cuota', ancho: 13, pesos: true }, { titulo: 'Forma de pago', ancho: 13 }, { titulo: 'Registrado por', ancho: 16 },
+        ],
+        filas: filasRenov,
+        total: ['', '', `TOTAL (${filasRenov.length} renovaciones)`, '', '', suma(filasRenov, 5), suma(filasRenov, 6), suma(filasRenov, 7), suma(filasRenov, 8), suma(filasRenov, 9), '', '', '', ''],
+      },
+    ]);
+    descargar(blob, desde === hasta ? `pagos-${desde}.xlsx` : `pagos-${desde}-a-${hasta}.xlsx`);
+    $('#reporte-estado').textContent = `Descargado: ${filasPagos.length} pagos (${pesos(suma(filasPagos, 8))}) y ${filasRenov.length} renovaciones.`;
+  } catch (ex) {
+    console.error(ex);
+    $('#reporte-estado').textContent = '';
+    aviso(ex.message || 'No se pudo crear el Excel');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 // ================= copia de seguridad =================
 const COLUMNAS_PESOS = new Set(['prestamo', 'credito', 'valor_cuota', 'abono', 'int_mora', 'valor', 'saldo_trasladado', 'mora_trasladada', 'adicional']);
 const HOJAS_RESPALDO = [
